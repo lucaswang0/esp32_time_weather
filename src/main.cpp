@@ -160,6 +160,73 @@ static void handleTouchEvent(TouchType type) {
     }
 }
 
+#ifdef STREAM_BENCH
+// 本地刷屏基准：绕过网络，直接测 TFT_eSPI 写屏耗时，用于区分驱动与网络瓶颈
+static void runStreamBench() {
+    const int W = 320;
+    const int H = 170;
+    const int N = 50;
+    auto& tft = displayManager.getTFT();
+
+    // 留出串口连接时间，避免抓不到启动阶段的基准输出
+    ESP_LOGI(TAG, "[Bench] 8 秒后开始刷屏基准测试...");
+    delay(8000);
+
+    uint16_t* buf = (uint16_t*)malloc((size_t)W * H * 2);
+    if (!buf) {
+        ESP_LOGE(TAG, "[Bench] 缓冲区分配失败");
+        return;
+    }
+    // 渐变图，避免全同色被底层优化影响计时
+    for (int i = 0; i < W * H; i++) {
+        buf[i] = (uint16_t)((i * 37) & 0xFFFF);
+    }
+
+    // 用例1：整帧单次 pushImage，swap=true（当前协议路径）
+    tft.setSwapBytes(true);
+    tft.pushImage(0, 0, W, H, buf);  // 预热，排除首帧开销
+    unsigned long t0 = millis();
+    for (int i = 0; i < N; i++) tft.pushImage(0, 0, W, H, buf);
+    float ms1 = (float)(millis() - t0) / N;
+    ESP_LOGI(TAG, "[Bench] swap=true  整帧: %.2f ms/帧 -> %.1f FPS", ms1, 1000.0f / ms1);
+
+    // 用例2：整帧 pushImage，swap=false（快速路径，颜色会错，仅计时）
+    tft.setSwapBytes(false);
+    t0 = millis();
+    for (int i = 0; i < N; i++) tft.pushImage(0, 0, W, H, buf);
+    float ms2 = (float)(millis() - t0) / N;
+    ESP_LOGI(TAG, "[Bench] swap=false 整帧: %.2f ms/帧 -> %.1f FPS", ms2, 1000.0f / ms2);
+
+    // 用例3：按 8192B 协议分包（每包 12 行），复现流播实际路径
+    const int rows = 12;
+    tft.setSwapBytes(true);
+    for (int y = 0; y < H; y += rows) {
+        int rh = (H - y < rows) ? (H - y) : rows;
+        tft.pushImage(0, y, W, rh, buf + (size_t)y * W);
+    }
+    t0 = millis();
+    for (int i = 0; i < N; i++) {
+        for (int y = 0; y < H; y += rows) {
+            int rh = (H - y < rows) ? (H - y) : rows;
+            tft.pushImage(0, y, W, rh, buf + (size_t)y * W);
+        }
+    }
+    float ms3 = (float)(millis() - t0) / N;
+    ESP_LOGI(TAG, "[Bench] swap=true  12行分包: %.2f ms/帧 -> %.1f FPS", ms3, 1000.0f / ms3);
+
+    // 用例4：fillRect 纯色填充，作为 SPI 带宽参考
+    t0 = millis();
+    for (int i = 0; i < N; i++) tft.fillRect(0, 0, W, H, TFT_BLUE);
+    float ms4 = (float)(millis() - t0) / N;
+    ESP_LOGI(TAG, "[Bench] fillRect: %.2f ms/帧 -> %.1f FPS", ms4, 1000.0f / ms4);
+
+    tft.setSwapBytes(false);
+    tft.fillScreen(TFT_BLACK);
+    free(buf);
+    ESP_LOGI(TAG, "[Bench] 基准测试结束");
+}
+#endif
+
 // ==================== setup ====================
 
 void setup() {
@@ -208,6 +275,10 @@ void setup() {
     ledcAttachPin(PIN_TFT_BL, BACKLIGHT_CHANNEL);
     ledcWrite(BACKLIGHT_CHANNEL, BACKLIGHT_LEVELS[currentBacklightLevel]);
     ESP_LOGI(TAG, "[Backlight] 重新附加背光 PWM, 等级: %d", currentBacklightLevel);
+
+#ifdef STREAM_BENCH
+    runStreamBench();
+#endif
 
  // ========== 7. 屏幕初始化后，重新附加蜂鸣器PWM ==========
     // TFT_eSPI.init() 可能重置了GPIO状态，所以重新附加

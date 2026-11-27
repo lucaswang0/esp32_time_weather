@@ -1,5 +1,5 @@
 connection:
-  esp32_host: 10.45.1.9
+  esp32_host: 10.24.233.44
   esp32_port: 8888
   use_broadcast: true
   broadcast_port: 8889
@@ -26,19 +26,29 @@ video:
   frames_queue_max_size: 8
   generator_low_water_mark: 3
   heartbeat_interval_sec: 2.0
-active_source: dashboard
+  transport: udp
+  udp_port: 8890
+  udp_chunk_data_size: 1280
+  udp_rate_bytes_per_sec: 900000
+  udp_full_refresh_sec: 3.0
+  udp_frame_max_bytes: 32768
+  ack_window_bytes: 24576
+  max_frame_bytes: 32768
+  ack_timeout_sec: 1.0
+active_source: window
 ui:
   close_to_tray: true
   start_minimized: false
   tray_switch_source: true
 sources:
   desktop:
-    monitor: 2
+    monitor: 1
     region: null
     crop_alignment: center
     rotation: 0
   window:
-    window_title: README.md (Preview) - esp32_time_weather - TraeCode CN
+    window_title: 我是卧底！我不是卧底！我到底是不是卧底？ | 一年一度喜剧大赛2 Super Sketch Show S2 | iQIYI潮综艺
+      - YouTube - Google Chrome
     crop_alignment: center
     rotation: 0
   dashboard:

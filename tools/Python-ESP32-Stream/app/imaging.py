@@ -15,6 +15,10 @@ from PIL import Image
 
 HEADER_SIZE = 12
 HEARTBEAT_MARKER = 0xFFFF
+CONFIG_MARKER = 0xFFFD   # PC → ESP32：开启 ACK 回压
+ACK_MARKER = 0xFFFE      # ESP32 → PC：渲染完成确认
+FRAME_BEGIN_MARKER = 0xFFFC   # UDP 原子帧开始：W/H=矩形尺寸，DataLen=总字节数
+FRAME_END_MARKER = 0xFFFB     # UDP 原子帧结束：设备收齐后一次性刷屏
 _HEADER_STRUCT = struct.Struct("!HHHH I")
 
 
@@ -85,6 +89,24 @@ def pack_packet(x: int, y: int, w: int, h: int, data: bytes) -> bytes:
 def heartbeat_packet() -> bytes:
     """心跳保活包（画面静止与队列空闲时周期发送）。"""
     return _HEADER_STRUCT.pack(HEARTBEAT_MARKER, HEARTBEAT_MARKER, 0, 0, 0)
+
+
+def config_packet() -> bytes:
+    """请求设备开启 ACK 回压。
+
+    旧固件不认识该包时会当成空矩形忽略，不影响后续画面数据。
+    """
+    return _HEADER_STRUCT.pack(CONFIG_MARKER, CONFIG_MARKER, 0, 0, 0)
+
+
+def frame_begin_packet(w: int, h: int, total_bytes: int) -> bytes:
+    """UDP 原子帧开始包：声明本帧矩形尺寸与总字节数。"""
+    return _HEADER_STRUCT.pack(FRAME_BEGIN_MARKER, FRAME_BEGIN_MARKER, w, h, total_bytes)
+
+
+def frame_end_packet() -> bytes:
+    """UDP 原子帧结束包：设备仅在收齐全部字节后一次性刷屏。"""
+    return _HEADER_STRUCT.pack(FRAME_END_MARKER, FRAME_END_MARKER, 0, 0, 0)
 
 
 def parse_header(buf: bytes) -> tuple[int, int, int, int, int]:

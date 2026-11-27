@@ -72,6 +72,16 @@ def default_config() -> dict[str, Any]:
             "frames_queue_max_size": 8,
             "generator_low_water_mark": 3,
             "heartbeat_interval_sec": 2.0,
+            # 传输层回压与单帧面积控制
+            "transport": "udp",          # udp=像素走 UDP 8890（推荐），tcp=全部走 TCP
+            "udp_port": 8890,
+            "udp_chunk_data_size": 1280, # 单数据报像素载荷，12+1280<1500 MTU（分片包会被设备丢弃）
+            "udp_rate_bytes_per_sec": 900000,  # UDP 令牌桶限速，实测设备可持续接收约 1MB/s
+            "udp_full_refresh_sec": 3.0,       # 周期全帧重同步，修复 UDP 丢包造成的残留
+            "udp_frame_max_bytes": 32768,      # 原子帧（带）大小，须与固件 FB_CAPACITY 一致
+            "ack_window_bytes": 24576,   # 设备 ACK 回压窗口；<=0 关闭
+            "max_frame_bytes": 32768,    # 单帧发送上限（约 30% 屏幕）；<=0 不限制
+            "ack_timeout_sec": 1.0,      # 等待设备 ACK 超时，超时后降级继续发送
         },
         "active_source": "window",
         "ui": {

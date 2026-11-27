@@ -41,9 +41,33 @@
 #endif
 
 // ==================== 显示屏配置 ====================
-// TFT_* 引脚宏已在 platformio.ini 中定义，此处不再重复定义
+// TFT_eSPI 驱动参数统一写在这里。TFT_eSPI 库单独编译、不会主动包含本文件，
+// 由 platformio.ini 的 `-include config.h` 强制让每个编译单元先包含它。
+#define USER_SETUP_LOADED 1
+#define ST7789_DRIVER     1
+#define TFT_WIDTH         170
+#define TFT_HEIGHT        320
+// 引脚由上面的 PIN_TFT_* 派生，保证只有一处引脚定义
+#define TFT_CS            PIN_TFT_CS
+#define TFT_DC            PIN_TFT_DC
+#define TFT_RST           PIN_TFT_RST
+#define TFT_MOSI          PIN_TFT_MOSI
+#define TFT_SCLK          PIN_TFT_SCLK
+#define TFT_BL            PIN_TFT_BL
+#define TOUCH_CS          -1          // TFT_eSPI 触摸关闭（触摸由 TTP223 负责）
+#define SPI_FREQUENCY     60000000    // 40MHz 对 ST7789 稳定
+#define SMOOTH_FONT       1           // loadFont() 加载 .h 字库的前提
+#define LOAD_GLCD         1           // 基础备用字体，自定义字体加载失败时仍可显示
+// 若屏幕红蓝颠倒，启用下一行
+// #define TFT_RGB_ORDER TFT_BGR
+
 #define SCREEN_WIDTH  320
 #define SCREEN_HEIGHT 170
+
+// ==================== Arduino loopTask 栈大小 ====================
+// Arduino core main.cpp 用 `ARDUINO_LOOP_STACK_SIZE` 作为宏门槛（#ifndef），
+// 不能用 CONFIG_ARDUINO_LOOP_STACK_SIZE，因为 sdkconfig.h 又 #define 它为 8192。
+#define ARDUINO_LOOP_STACK_SIZE 32768
 
 // ==================== WiFi配置 ====================
 // WiFi 发射功率（单位 0.25 dBm）
