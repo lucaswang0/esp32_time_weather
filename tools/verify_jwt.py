@@ -45,7 +45,7 @@ try:
     # 生成 JWT
     header = '{"alg":"EdDSA","kid":"TB5C92CJVT"}'
     now = int(time.time())
-    payload = '{"sub":"2BKUHC8B3P","iat":%d,"exp":%d}' % (now - 30, now + 900)
+    payload = '{"sub":"2BKUHC8B3P","iat":%d,"exp":%d,"iss":"Q06203EDA3"}' % (now - 30, now + 900)
 
     def base64_url_encode(input_bytes):
         encoded = base64.b64encode(input_bytes).decode('utf-8')

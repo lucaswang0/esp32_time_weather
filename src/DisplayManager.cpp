@@ -9,6 +9,7 @@
 #include "DisplayManager.h"
 #include <esp_log.h>
 #include <LittleFS.h>
+#include <AnimatedGIF.h>
 
 static const char* TAG = "Display";
 
@@ -367,6 +368,149 @@ void DisplayManager::drawWeatherIcon(int x, int y, const String& codeStr,
     rc = png.decode(NULL, 0);
     tft.endWrite();
     png.close();
+}
+
+// ==================== GIF 动图 ====================
+
+static AnimatedGIF s_gif;
+static fs::File s_gifFile;
+static bool s_gifActive = false;
+static uint16_t* s_gifFrame = nullptr;   // size×size 缩放缓冲
+static int s_gifX = 0, s_gifY = 0, s_gifSize = 0;
+static int s_gifCanvasW = 0, s_gifCanvasH = 0;
+static unsigned long s_gifNextMs = 0;
+
+static void* gifOpenCb(const char* filename, int32_t* size) {
+    s_gifFile = LittleFS.open(filename, FILE_READ);
+    if (!s_gifFile) {
+        *size = 0;
+        return nullptr;
+    }
+    *size = s_gifFile.size();
+    return &s_gifFile;
+}
+
+static void gifCloseCb(void* handle) {
+    (void)handle;
+    if (s_gifFile) {
+        s_gifFile.close();
+    }
+}
+
+static int32_t gifReadCb(GIFFILE* page, uint8_t* buffer, int32_t length) {
+    if (!s_gifFile) {
+        return 0;
+    }
+    int32_t remain = page->iSize - page->iPos;
+    if (length > remain) {
+        length = remain;
+    }
+    if (length <= 0) {
+        return 0;
+    }
+    int32_t n = (int32_t)s_gifFile.read(buffer, length);
+    page->iPos += n;
+    return n;
+}
+
+static int32_t gifSeekCb(GIFFILE* page, int32_t position) {
+    if (!s_gifFile) {
+        return 0;
+    }
+    s_gifFile.seek(position);
+    page->iPos = position;
+    return position;
+}
+
+// 每行回调：把源行最近邻缩放到 size 宽的目标行，透明像素保留背景
+static void gifDrawCb(GIFDRAW* pDraw) {
+    if (!s_gifActive || s_gifFrame == nullptr || s_gifCanvasW <= 0 || s_gifCanvasH <= 0) {
+        return;
+    }
+    int ty = (pDraw->iY + pDraw->y) * s_gifSize / s_gifCanvasH;
+    if (ty < 0 || ty >= s_gifSize) {
+        return;
+    }
+    uint16_t* row = s_gifFrame + ty * s_gifSize;
+    for (int tx = 0; tx < s_gifSize; tx++) {
+        int col = tx * s_gifCanvasW / s_gifSize - pDraw->iX;
+        if (col < 0 || col >= pDraw->iWidth) {
+            continue;
+        }
+        uint8_t idx = pDraw->pPixels[col];
+        if (pDraw->ucHasTransparency && idx == pDraw->ucTransparent) {
+            continue;
+        }
+        row[tx] = pDraw->pPalette[idx];
+    }
+}
+
+// 每帧开始前用背景图填充目标区域，等价于 GIF disposal=2（还原背景）
+static void gifFillBackground() {
+    for (int ty = 0; ty < s_gifSize; ty++) {
+        int y = s_gifY + ty;
+        for (int tx = 0; tx < s_gifSize; tx++) {
+            int x = s_gifX + tx;
+            uint16_t color = 0;
+            if (bgSource != nullptr && x >= 0 && x < SCREEN_WIDTH && y >= 0 && y < SCREEN_HEIGHT) {
+                color = bgSource[y * SCREEN_WIDTH + x];
+            }
+            s_gifFrame[ty * s_gifSize + tx] = color;
+        }
+    }
+}
+
+bool DisplayManager::beginGif(const char* path, int x, int y, int size) {
+    endGif();
+    s_gifFrame = (uint16_t*)malloc((size_t)size * size * 2);
+    if (s_gifFrame == nullptr) {
+        ESP_LOGE(TAG, "[GIF] 缓冲分配失败 (%d bytes)", size * size * 2);
+        return false;
+    }
+    s_gifX = x;
+    s_gifY = y;
+    s_gifSize = size;
+
+    s_gif.begin(GIF_PALETTE_RGB565_LE);
+    if (!s_gif.open(path, gifOpenCb, gifCloseCb, gifReadCb, gifSeekCb, gifDrawCb)) {
+        ESP_LOGE(TAG, "[GIF] 打开失败: %s", path);
+        endGif();
+        return false;
+    }
+    s_gifCanvasW = s_gif.getCanvasWidth();
+    s_gifCanvasH = s_gif.getCanvasHeight();
+    s_gifActive = true;
+    s_gifNextMs = 0;   // 下一轮 update 立即画首帧
+    ESP_LOGI(TAG, "[GIF] 已加载 %s (%dx%d -> %dx%d)", path, s_gifCanvasW, s_gifCanvasH, size, size);
+    return true;
+}
+
+void DisplayManager::updateGif() {
+    if (!s_gifActive || millis() < s_gifNextMs) {
+        return;
+    }
+    gifFillBackground();
+    int delayMs = 100;
+    if (s_gif.playFrame(false, &delayMs) < 0) {
+        ESP_LOGW(TAG, "[GIF] 解码失败: %d", s_gif.getLastError());
+        s_gifNextMs = millis() + 1000;
+        return;
+    }
+    tft.setSwapBytes(true);
+    tft.pushImage(s_gifX, s_gifY, s_gifSize, s_gifSize, s_gifFrame);
+    tft.setSwapBytes(false);
+    s_gifNextMs = millis() + (delayMs > 0 ? delayMs : 100);
+}
+
+void DisplayManager::endGif() {
+    if (s_gifActive) {
+        s_gif.close();
+        s_gifActive = false;
+    }
+    if (s_gifFrame != nullptr) {
+        free(s_gifFrame);
+        s_gifFrame = nullptr;
+    }
 }
 
 bool DisplayManager::loadPNGWithBuffer(String filename) {

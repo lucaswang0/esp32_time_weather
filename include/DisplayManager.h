@@ -67,6 +67,11 @@ public:
                          const char* pathPrefix = "/icon_",
                          const char* fallback = "/icon_999.png");
 
+    // GIF 动图：从 LittleFS 读取，缩放到 size×size 画在 (x,y)，updateGif() 按帧延时推进
+    bool beginGif(const char* path, int x, int y, int size);
+    void updateGif();
+    void endGif();
+
     static const uint16_t* getBackgroundByIndex(int index) {
         switch (index) {
             case 1: return bg4;

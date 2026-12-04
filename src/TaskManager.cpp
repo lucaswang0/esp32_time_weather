@@ -441,7 +441,7 @@ void TaskManager::taskWeather() {
 
         // 阶段四：获取天气预报 —— 已关闭（不再发起3天预报请求）
         // 如需恢复，取消下面 #if 0 / #endif 之间代码的注释即可
-#if 0
+#if 1
         bool forecastEmpty = (_weatherManager.getForecast(0).date.length() == 0);
 
         if (forecastEmpty || now - _lastForecastUpdate >= FORECAST_MIN_INTERVAL_MS) {

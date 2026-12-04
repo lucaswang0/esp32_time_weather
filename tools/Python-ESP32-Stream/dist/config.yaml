@@ -35,7 +35,7 @@ video:
   ack_window_bytes: 24576
   max_frame_bytes: 32768
   ack_timeout_sec: 1.0
-active_source: window
+active_source: desktop
 ui:
   close_to_tray: true
   start_minimized: false
@@ -53,7 +53,7 @@ sources:
     rotation: 0
   dashboard:
     background: '#2A2F38'
-    bg_image: D:/mate10/壁纸/magazine-unlock-02-2.3.2024050301-26283BE35D75AE5EC14B93896B4CCEEC.jpg
+    bg_image: D:/mate10/壁纸/magazine-unlock-05-2.3.2024040501-A955B4BD57053D9F696FF812F154901C.jpg
     refresh_interval_sec: 1.0
     gap: 2
     rotation: 0

@@ -16,7 +16,7 @@ public:
              WiFiManager& wifi);
 
     void onEnter() override;
-    void onExit() override {}
+    void onExit() override;
     void update() override;
     
     void updateTime(int year, int month, int day, int hour, int minute, int second, int weekday);
@@ -37,7 +37,6 @@ private:
     String lastCity = "";
     String lastWeather = "";
     String lastTemp = "";
-    String lastWeatherCode = "";
     bool lastForecastValid = false;
     bool lastWiFiConnected = false;
     float lastIndoorTemp = -1000.0f;
@@ -57,7 +56,7 @@ private:
     const char* weekdays[7];
     
     void drawTime(int year, int month, int day, int hour, int minute, int second, int weekday);
-    void drawWeather(const String& city, const String& weather, const String& temp, const String& weatherCode, bool forecastValid);
+    void drawWeather(const String& city, const String& weather, const String& temp, bool forecastValid);
     void drawForecast(const String& tempMin, const String& tempMax, const String& weatherCode);
     void drawSunMoon(const String& sunrise, const String& sunset, const String& moonPhaseIcon);
     void drawIndoorTemp(float temp, bool valid);

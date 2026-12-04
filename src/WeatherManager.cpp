@@ -142,7 +142,7 @@ String WeatherManager::generateJWT() {
     memcpy(seed, pkcs8 + 16, 32);
     
     String header = "{\"alg\":\"EdDSA\",\"kid\":\"" + String(JWT_KID) + "\"}";
-    String payload = "{\"sub\":\"" + String(JWT_SUB) + "\",\"iat\":" + String(time(NULL)) + ",\"exp\":" + String(time(NULL) + 900) + "}";
+    String payload = "{\"sub\":\"" + String(JWT_SUB) + "\",\"iat\":" + String(time(NULL)) + ",\"exp\":" + String(time(NULL) + 900) + ",\"iss\":\"" + String(JWT_ISSUER) + "\"}";
     
     String header_b64 = base64url_encode((const uint8_t*)header.c_str(), header.length());
     String payload_b64 = base64url_encode((const uint8_t*)payload.c_str(), payload.length());

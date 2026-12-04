@@ -3,6 +3,7 @@
 #include "WeatherManager.h"
 #include "AHT20BMP280Sensor.h"
 #include "WiFiManager.h"
+#include "cal_almanac.h"
 #include <esp_log.h>
 
 static const char* TAG = "TempPage";
@@ -32,7 +33,6 @@ void TempPage::onEnter() {
     lastCity = "";
     lastWeather = "";
     lastTemp = "";
-    lastWeatherCode = "";
     lastForecastValid = false;
     lastWiFiConnected = false;
     lastIndoorTemp = -1000.0f;
@@ -48,6 +48,13 @@ void TempPage::onEnter() {
     lastRSSI = -1000;
     lastApparentTemp = -1000.0f;
     lastApparentHumidity = -1000.0f;
+
+    // 原天气图标位置改为循环播放小狗动图
+    _display.beginGif("/dog.gif", 200, 20, 64);
+}
+
+void TempPage::onExit() {
+    _display.endGif();
 }
 
 void TempPage::updateTime(int year, int month, int day, int hour, int minute, int second, int weekday) {
@@ -56,7 +63,7 @@ void TempPage::updateTime(int year, int month, int day, int hour, int minute, in
 
 void TempPage::update() {
     bool forecastValid = !_weather.getForecast(0).date.isEmpty();
-    drawWeather(_weather.getCity(), _weather.getWeatherText(), _weather.getTemperature(), _weather.getWeatherCode(), forecastValid);
+    drawWeather(_weather.getCity(), _weather.getWeatherText(), _weather.getTemperature(), forecastValid);
 
     const DailyForecast& todayForecast = _weather.getForecast(0);
     drawForecast(todayForecast.tempMin, todayForecast.tempMax, todayForecast.textDay.length() > 0 ? _weather.getWeatherCode() : "");
@@ -73,6 +80,8 @@ void TempPage::update() {
     drawIndoorTemp(_aht20.getTemperature(), _aht20.isValid());
     drawIndoorHumidity(_aht20.getHumidity(), _aht20.isValid());
     drawWiFiStatus(_wifi.isConnected());
+
+    _display.updateGif();
 }
 
 void TempPage::drawTime(int year, int month, int day, int hour, int minute, int second, int weekday) {
@@ -103,10 +112,36 @@ void TempPage::drawTime(int year, int month, int day, int hour, int minute, int 
         sprintf(dateStr, "%04d.%02d.%02d %s", year, month, day, weekdays[weekday]);
         ESP_LOGI(TAG, "DATE draw at 0,150 = %s", dateStr);
         _display.drawTextWithTransparentBgFont(dateStr, 0, 106, COLOR_WHITE, font_small_20);
+
+        // 顶部空白区显示农历与当日节气；尾部补空格到固定宽度以清除前一日残留。
+        cal_date today = {year, month, day};
+        cal_lunar lunar;
+        char lunarText[64] = "";
+        char termText[16] = "";
+        if (cal_lunar_from_solar(&today, &lunar)) {
+            cal_lunar_text(&lunar, lunarText, sizeof(lunarText));
+            int termIndex = cal_solar_term_index(&today);
+            if (termIndex >= 0) {
+                snprintf(termText, sizeof(termText), "%s", cal_solar_term_name(termIndex));
+            }
+        }
+
+        TFT_eSPI& tft = _display.getTFT();
+        tft.loadFont(font_small_20);
+        while (tft.textWidth(lunarText) < 120 && strlen(lunarText) < sizeof(lunarText) - 2) {
+            strcat(lunarText, " ");
+        }
+        while (tft.textWidth(termText) < 40 && strlen(termText) < sizeof(termText) - 2) {
+            strcat(termText, " ");
+        }
+        tft.unloadFont();
+
+        _display.drawTextWithTransparentBgFont(lunarText, 100, 0, COLOR_WHITE, font_small_20);
+        _display.drawTextWithTransparentBgFont(termText, 230, 0, COLOR_GOLD_WARM, font_small_20);
     }
 }
 
-void TempPage::drawWeather(const String& city, const String& weather, const String& temp, const String& weatherCode, bool forecastValid) {
+void TempPage::drawWeather(const String& city, const String& weather, const String& temp, bool forecastValid) {
     if (lastCity != city) {
         ESP_LOGI(TAG, "城市变更: %s", city.c_str());
         lastCity = city;
@@ -133,12 +168,6 @@ void TempPage::drawWeather(const String& city, const String& weather, const Stri
         int circleY = 40;  // + weatherHeight / 2;
         uint16_t circleColor = forecastValid ? COLOR_GREEN : COLOR_GOLD_WARM;
         tft.fillCircle(circleX, circleY, 5, circleColor);
-    }
-    
-    if (lastWeatherCode != weatherCode) {
-        ESP_LOGI(TAG, "天气代码变更: %s", weatherCode.c_str());
-        lastWeatherCode = weatherCode;
-        _display.drawWeatherIcon(200, 20, weatherCode);
     }
     
     if (lastTemp != temp) {
