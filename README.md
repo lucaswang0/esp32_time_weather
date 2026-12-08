@@ -384,6 +384,11 @@ void setup() {
 
 ### 2026-12-08
 
+- **优化**: 字体 VLW 数据去重（Flash 2,449,638 → 1,690,630 B，省约 759KB）
+  - `font_*.h` 改为 `extern` 声明，数据集中到 `src/fonts.cpp` 单一定义
+  - 此前 `font_small_20` 在 7 个编译单元各存一份；`nm` 确认每个字体符号现在只有一份
+  - 烧录后启动、天气/预报、图标绘制验证正常
+
 - **优化**: 图标预转 RGB565，移除 PNGdec（省 45.9KB 静态 RAM）
   - 新增 `tools/icons_png_to_rgb565.py`：把 `tools/icons_png/*.png` 转成 RGB565 + 1bpp 透明掩码的 `data/*.bin`
   - `DisplayManager::drawWeatherIcon` 改为按行读取 .bin 并合成背景（支持越界裁剪），不再解码 PNG
