@@ -384,6 +384,17 @@ void setup() {
 
 ### 2026-12-08
 
+- **安全**: 彻底清除 git 历史中的私钥并轮换密钥
+  - `git filter-repo --invert-paths --path tools/ed25519-private.pem` 重写 85 个提交后强推 `main`
+  - 本地生成新 Ed25519 密钥对（`tools/ed25519-*.pem` 不入库），同步更新 `include/secrets.h`
+  - 注意：`PRIVATE_KEY` 宏必须是 **base64(PKCS8 DER，48 字节)**，`generateJWT` 取第 16~48 字节作为签名种子，不是 PEM 文本
+  - 新 `JWT_KID` 已配置，实机验证地理编码 / 当前天气 / 3 日预报全部成功
+
+- **安全**: 私钥文件移出 git 跟踪（本地文件保留，不影响编译）
+  - `git rm --cached tools/ed25519-private.pem`，之后由 `.gitignore` 的 `*.pem` 规则忽略
+  - `include/secrets.h` 原本就未被跟踪，继续忽略
+  - 顺带清理 `.gitignore` 遗留的合并冲突标记，并修正 `*.bin` 误伤图标资源的问题（新增 `!data/*.bin`，70 个图标 BIN 补入库）
+
 - **优化**: 字体 VLW 数据去重（Flash 2,449,638 → 1,690,630 B，省约 759KB）
   - `font_*.h` 改为 `extern` 声明，数据集中到 `src/fonts.cpp` 单一定义
   - 此前 `font_small_20` 在 7 个编译单元各存一份；`nm` 确认每个字体符号现在只有一份

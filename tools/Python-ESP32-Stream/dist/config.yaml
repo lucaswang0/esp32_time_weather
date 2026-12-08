@@ -35,7 +35,7 @@ video:
   ack_window_bytes: 24576
   max_frame_bytes: 32768
   ack_timeout_sec: 1.0
-active_source: desktop
+active_source: dashboard
 ui:
   close_to_tray: true
   start_minimized: false
@@ -47,8 +47,7 @@ sources:
     crop_alignment: center
     rotation: 0
   window:
-    window_title: 我是卧底！我不是卧底！我到底是不是卧底？ | 一年一度喜剧大赛2 Super Sketch Show S2 | iQIYI潮综艺
-      - YouTube - Google Chrome
+    window_title: ESP32 Stream — 屏幕推流
     crop_alignment: center
     rotation: 0
   dashboard:
