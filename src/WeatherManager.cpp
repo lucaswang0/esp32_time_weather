@@ -12,7 +12,8 @@ static const char* TAG = "Weather";
 
 static bool sodiumInitialized = false;
 
-static uint8_t compressedData[6144];
+// 响应长度已在代码中限制 < 4096，缓冲区按上限分配，避免无谓占用静态 RAM
+static uint8_t compressedData[4096];
 static char decompressed[6144];
 
 // 静态工具函数：HTTPS 请求完成后恢复背景缓存（已废弃，保留兼容）
@@ -223,6 +224,9 @@ bool WeatherManager::fetchCurrentWeather() {
 
             if (len > 0 && len < 4096) {
                 int bytesRead = https.getStream().readBytes(compressedData, len);
+                // 响应已读完，立即关闭连接：让 mbedTLS 的 in/out 缓冲先归还并合并，
+                // 避免后续 JSON 解析的小分配切碎大块堆，导致下一轮握手拿不到 33KB 连续内存
+                https.end();
                 ESP_LOGI(TAG, "[Weather] 实际读取字节数: %d", bytesRead);
                 
                 memset(decompressed, 0, sizeof(decompressed));
@@ -408,6 +412,8 @@ bool WeatherManager::fetch3DayForecast() {
 
             if (len > 0 && len < 4096) {
                 int bytesRead = https.getStream().readBytes(compressedData, len);
+                // 先关闭连接释放 TLS 缓冲，再做 gzip/JSON 解析
+                https.end();
 
                 memset(decompressed, 0, sizeof(decompressed));
                 size_t decompressedLen = sizeof(decompressed) - 1;
@@ -606,6 +612,8 @@ bool WeatherManager::fetchCityInfo() {
 
             if (len > 0 && len < 4096) {
                 int bytesRead = https.getStream().readBytes(compressedData, len);
+                // 先关闭连接释放 TLS 缓冲，再做 gzip/JSON 解析
+                https.end();
 
                 memset(decompressed, 0, sizeof(decompressed));
                 size_t decompressedLen = sizeof(decompressed) - 1;
@@ -868,6 +876,8 @@ bool WeatherManager::fetchLocationByIP() {
 
         if (len > 0 && len < 4096) {
             int bytesRead = https.getStream().readBytes(compressedData, len);
+            // 先关闭连接释放 TLS 缓冲，再做 gzip/JSON 解析
+            https.end();
 
             memset(decompressed, 0, sizeof(decompressed));
             size_t decompressedLen = sizeof(decompressed) - 1;

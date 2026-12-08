@@ -384,6 +384,11 @@ void setup() {
 
 ### 2026-12-08
 
+- **修复**: HTTPS `-32512 SSL - Memory allocation failed`（堆碎片导致最大连续块不足 33KB）
+  - `WeatherManager` 四处请求在读完响应后立即 `https.end()`，让 mbedTLS 的 16KB in/out 缓冲先归还合并，再做 gzip/JSON 解析
+  - `compressedData` 6144 → 4096（代码已限制响应 < 4096）
+  - 实测：最大连续块由 32,756B 稳定在 34,804B，当前天气与 3 日预报均一次成功
+
 - **优化**: 启动流程（首屏从 6~10s 降到约 2.2s）
   - `DisplayManager::init()` 固定 `delay(1000)` → 100ms
   - 页面创建/注册/首屏绘制提前到 WiFi 连接与 NTP 同步之前
