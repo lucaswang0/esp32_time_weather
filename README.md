@@ -382,6 +382,15 @@ void setup() {
 
 ## 更新日志
 
+### 2026-12-08
+
+- **优化**: 启动流程（首屏从 6~10s 降到约 2.2s）
+  - `DisplayManager::init()` 固定 `delay(1000)` → 100ms
+  - 页面创建/注册/首屏绘制提前到 WiFi 连接与 NTP 同步之前
+  - WiFi 首次连接移入 `TaskWiFi` 后台任务，不再阻塞 `setup()`；NTP 由 `TaskTimeSync` 负责
+  - 背景图改为整屏单次 `pushImage`，省掉 170 次窗口设置和 CPU 端逐像素 bswap
+  - `TaskWiFi` 栈 2048 → 6144（首次连接走扫描/配网路径），内存快照同步修正
+
 ### 2026-07-25
 
 - **新增**: TempPage 月相图标显示

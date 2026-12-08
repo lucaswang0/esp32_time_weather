@@ -37,7 +37,7 @@ void DisplayManager::init() {
     tft.init();
     tft.setRotation(1);
     tft.fillScreen(0x0000);
-    delay(1000);
+    delay(100);
 
     if (lastBgDay > 0) {
         int today = lastBgDay;
@@ -50,18 +50,12 @@ void DisplayManager::init() {
     }
     bgSource = getBackgroundByIndex(currentBgIndex);
 
-    tft.setSwapBytes(false);
-
-    uint16_t lineBuf[SCREEN_WIDTH];
+    // 整屏一次推送，由 TFT_eSPI 发送时做字节交换，省掉 170 次窗口设置和 CPU 端逐像素 bswap
+    tft.setSwapBytes(true);
     tft.startWrite();
-    for (int row = 0; row < SCREEN_HEIGHT; row++) {
-        const uint16_t* src = &bgSource[row * SCREEN_WIDTH];
-        for (int col = 0; col < SCREEN_WIDTH; col++) {
-            lineBuf[col] = __builtin_bswap16(src[col]);
-        }
-        tft.pushImage(0, row, SCREEN_WIDTH, 1, lineBuf);
-    }
+    tft.pushImage(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, bgSource);
     tft.endWrite();
+    tft.setSwapBytes(false);
     ESP_LOGI(TAG, "Background image loaded successfully (from PROGMEM)");
     
     tft.setTextDatum(TL_DATUM);
@@ -108,18 +102,12 @@ void DisplayManager::clearScreen() {
         bgSource = getBackgroundByIndex(currentBgIndex);
     }
 
-    tft.setSwapBytes(false);
-
-    static uint16_t lineBuf[SCREEN_WIDTH];
+    // 整屏一次推送，由 TFT_eSPI 发送时做字节交换
+    tft.setSwapBytes(true);
     tft.startWrite();
-    for (int row = 0; row < SCREEN_HEIGHT; row++) {
-        const uint16_t* src = &bgSource[row * SCREEN_WIDTH];
-        for (int col = 0; col < SCREEN_WIDTH; col++) {
-            lineBuf[col] = __builtin_bswap16(src[col]);
-        }
-        tft.pushImage(0, row, SCREEN_WIDTH, 1, lineBuf);
-    }
+    tft.pushImage(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, bgSource);
     tft.endWrite();
+    tft.setSwapBytes(false);
 }
 
 void DisplayManager::fillBlackScreen() {

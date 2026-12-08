@@ -15,7 +15,7 @@
 #include "PageBase.h"
 #include "PageManager.h"
 #include "TempPage.h"
-#include "CalendarPage.h"
+#include "LunarCalendarPage.h"
 #include "ForecastPage.h"
 #include "HistoryPage.h"
 #include "SysInfoPage.h"
@@ -40,7 +40,7 @@ TTP223Sensor touchSensor(PIN_TOUCH);
 // ==================== 页面对象（指针形式，不驻留 .bss） ====================
 
 TempPage*            pTempPage            = nullptr;
-  CalendarPage*        pCalendarPage        = nullptr;
+LunarCalendarPage*   pLunarCalendarPage   = nullptr;
   ForecastPage*        pForecastPage        = nullptr;
   HistoryPage*         pHistoryPage         = nullptr;
   WiFiInfoPage*        pWiFiInfoPage        = nullptr;
@@ -315,23 +315,10 @@ void setup() {
     ESP_LOGI(TAG, "   ESP32-C3 Weather Clock (Page-based)");
     ESP_LOGI(TAG, "================================================\n");
 
-    wifiManager.connect();
-    timeManager.update();
-
-    if (wifiManager.isConnected()) {
-        ESP_LOGI(TAG, "WiFi连接成功，开始时间同步");
-        if (timeManager.sync()) {
-            ESP_LOGI(TAG, "NTP时间同步成功");
-        } else {
-            ESP_LOGE(TAG, "NTP时间同步失败，将在任务中重试");
-        }
-    } else {
-        ESP_LOGW(TAG, "WiFi连接失败，已进入配网模式(SmartConfig→AP门户)，由 WiFi 任务维护");
-    }
-
-    // 启动页面管理器
+    // 启动页面管理器：先把首屏画出来，WiFi 连接与 NTP 同步交给 TaskManager 的后台任务，
+    // 避免 setup 阻塞在扫描（2~6s）和连接（最长 20s）上导致长时间黑屏/无响应
     pTempPage     = new TempPage(displayManager, weatherManager, aht20Bmp280Sensor, wifiManager);
-    pCalendarPage = new CalendarPage(displayManager, timeManager);
+    pLunarCalendarPage = new LunarCalendarPage(displayManager, timeManager);
     pForecastPage = new ForecastPage(displayManager, weatherManager, wifiManager);
     pHistoryPage            = new HistoryPage(displayManager, aht20Bmp280Sensor);
     pAPModePage            = new APModePage(displayManager, wifiManager);
@@ -340,7 +327,7 @@ void setup() {
 
     pageManager.registerPage(PageManager::PAGE_TEMP,         pTempPage);
     pageManager.registerPage(PageManager::PAGE_FORECAST,     pForecastPage);
-    pageManager.registerPage(PageManager::PAGE_CALENDAR,     pCalendarPage);
+    pageManager.registerPage(PageManager::PAGE_LUNAR,        pLunarCalendarPage);
     pageManager.registerPage(PageManager::PAGE_HISTORY,      pHistoryPage);
     pageManager.registerPage(PageManager::PAGE_WIFI_INFO,    pWiFiInfoPage);
     pageManager.registerPage(PageManager::PAGE_AP_MODE,      pAPModePage);

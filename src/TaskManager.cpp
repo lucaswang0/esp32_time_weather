@@ -29,11 +29,11 @@ TaskManager::TaskManager(
 }
 
 void TaskManager::begin() {
-    // WiFi 任务 - 10秒间隔
+    // WiFi 任务 - 10秒间隔（首次连接也在本任务内完成，需要更大栈）
     xTaskCreatePinnedToCore(
         taskWiFiWrapper,
         "TaskWiFi",
-        2048,        // HWM 552B → 2.7x 余量
+        6144,        // 首次连接走扫描/配网门户路径，栈需求高于日常维护
         this,
         3,
         &_taskWiFi,
@@ -114,7 +114,7 @@ void TaskManager::printMemoryUsage(const char* tag) {
         uint32_t size;
     };
     TaskInfo tasks[] = {
-        {_taskWiFi,        "TaskWiFi",     2048},
+        {_taskWiFi,        "TaskWiFi",     6144},
         {_taskTimeSync,    "TaskTimeSync", 3072},
         {_taskWeather,     "TaskWeather",  8192},
         {_taskSensors,     "TaskSensors",  3072},
@@ -224,7 +224,19 @@ void TaskManager::taskWiFi() {
     
     for (;;) {
         unsigned long now = millis();
-        
+
+        // 首次连接：扫描可见 WiFi → 连接 → 无可用凭据时进配网门户。
+        // 从 setup 移到本任务执行，避免启动阶段被扫描/连接阻塞。
+        if (!_wifiInitialConnectDone) {
+            _wifiInitialConnectDone = true;
+            ESP_LOGI(TAG, "[TaskWiFi] 后台执行首次 WiFi 连接");
+            _wifiManager.connect();
+            _lastWiFiCheck = millis();
+            // 连接可能耗时数秒到数十秒，重置节拍避免 vTaskDelayUntil 醒来后连续补跑
+            xLastWakeTime = xTaskGetTickCount();
+            continue;
+        }
+
         if (now - _lastWiFiCheck >= WIFI_CHECK_INTERVAL) {
             _lastWiFiCheck = now;
             

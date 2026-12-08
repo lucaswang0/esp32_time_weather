@@ -1,9 +1,9 @@
-// PageManager.cpp
+﻿// PageManager.cpp
 // 页面切换管理
 
 #include "PageManager.h"
 #include "TempPage.h"
-#include "CalendarPage.h"
+#include "LunarCalendarPage.h"
 #include "ForecastPage.h"
 #include "HistoryPage.h"
 #include "SysInfoPage.h"
@@ -11,7 +11,7 @@
 #include "StreamingPlayerPage.h"
 #include <esp_log.h>
 
-static const char* PAGE_NAMES[] = {"温度", "3天预报", "月历", "历史", "系统信息", "AP配网", "流媒体", "无线显示"};
+static const char* PAGE_NAMES[] = {"温度", "3天预报", "农历", "历史", "系统信息", "AP配网", "流媒体"};
 
 static const char* TAG = "PageManager";
 

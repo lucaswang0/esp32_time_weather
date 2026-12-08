@@ -10,9 +10,7 @@
 #include "font_medium_32.h"
 #include "font_small_20.h"
 #include "config.h"
-#include "bg4.h"
-#include "bg6.h"
-#include "bg8.h"
+#include "bg1.h"
 
 extern const int BACKLIGHT_CHANNEL;
 
@@ -72,13 +70,8 @@ public:
     void updateGif();
     void endGif();
 
-    static const uint16_t* getBackgroundByIndex(int index) {
-        switch (index) {
-            case 1: return bg4;
-            case 2: return bg6;
-            case 3: return bg8;
-            default: return bg4;
-        }
+    static const uint16_t* getBackgroundByIndex(int) {
+        return bg1;
     }
 
 private:

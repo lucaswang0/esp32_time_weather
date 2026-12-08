@@ -51,6 +51,7 @@ private:
     unsigned long _lastTempRead = 0;
     unsigned long _lastHistorySave = 0;
     bool _lastWifiConnected = false;   // 上一次 WiFi 连接状态（用于检测新连接）
+    bool _wifiInitialConnectDone = false;  // 首次 WiFi 连接是否已执行（在 TaskWiFi 内完成）
     
     // 天气状态
     bool _ipLocationDone = false;
