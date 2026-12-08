@@ -20,6 +20,8 @@
 # 编译输出
 # ====================
 *.bin
+# 但 data/ 下的 .bin 是图标资源（源码资产），需要入库
+!data/*.bin
 *.elf
 *.map
 *.hex
@@ -64,11 +66,8 @@ compile_commands.json
 logs/
 *.log
 *.tmp
-<<<<<<< HEAD
-*.temp"
-=======
-"tools/test_weather_python.py" 
-"tools/verify_jwt.py" 
-"tools/ed25519-public.pem" 
-"tools/ed25519-private.pem" 
->>>>>>> 496890a55118ae73cfaf8090ba5e56b0c1c340f4
+*.temp
+
+# 本地调试脚本（仅保留本地）
+tools/test_weather_python.py
+tools/verify_jwt.py
