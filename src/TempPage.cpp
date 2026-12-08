@@ -223,9 +223,8 @@ void TempPage::drawSunMoon(const String& sunrise, const String& sunset, const St
 
     // 月相图标：日出日落右边，与"日出"行垂直居中
     if (moonPhaseIcon.length() > 0) {
-        // 复用 drawWeatherIcon 全部默认参数：/icon_<code>.png，失败回退 /icon_999.png
-        // 32×32 图标（与 weather icon 64×64 区分），位置 (95, 100)
-        // 实际区域 95-127 / 100-132，不与 (0,105) 日出文字、(0,126) 日落文字、(225,126) 体感温度冲突
+        // 复用 drawWeatherIcon 全部默认参数：/icon_<code>.bin，失败回退 /icon_999.bin
+        // 月相图标 48×48，位置 (100,124)；底部 2 行超出屏幕，由绘制函数自动裁剪
         _display.drawWeatherIcon(100, 124, moonPhaseIcon);
     }
 }

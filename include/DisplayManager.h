@@ -5,7 +5,6 @@
 #include <Arduino.h>
 #include <stdlib.h>
 #include <WiFi.h>
-#include <PNGdec.h>
 #include "font_large_72.h"
 #include "font_medium_32.h"
 #include "font_small_20.h"
@@ -59,11 +58,9 @@ public:
     void fadeOut(int durationMs = 200);
     void fadeIn(int durationMs = 200);
     
-    bool loadPNGWithBuffer(String filename);
-    
     void drawWeatherIcon(int x, int y, const String& code,
                          const char* pathPrefix = "/icon_",
-                         const char* fallback = "/icon_999.png");
+                         const char* fallback = "/icon_999.bin");
 
     // GIF 动图：从 LittleFS 读取，缩放到 size×size 画在 (x,y)，updateGif() 按帧延时推进
     bool beginGif(const char* path, int x, int y, int size);
@@ -76,7 +73,6 @@ public:
 
 private:
     TFT_eSPI tft;
-    PNG png;
     
     int lastBgDay = -1;
     

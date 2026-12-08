@@ -1,30 +1,9 @@
-#ifndef PNG_BUFFER_SIZE
-#define PNG_BUFFER_SIZE 4096
-#endif
-
-#ifndef MAX_IMAGE_WIDTH
-#define MAX_IMAGE_WIDTH 320
-#endif
-
 #include "DisplayManager.h"
 #include <esp_log.h>
 #include <LittleFS.h>
 #include <AnimatedGIF.h>
 
 static const char* TAG = "Display";
-
-static fs::File pngFile;
-static TFT_eSPI* pngTft = nullptr;
-static PNG* pngObj = nullptr;
-static int pngXpos = 0;
-static int pngYpos = 0;
-static bool pngIsBackground = false;
-
-void* pngOpen(const char *filename, int32_t *size);
-void pngClose(void *handle);
-int32_t pngRead(PNGFILE *page, uint8_t *buffer, int32_t length);
-int32_t pngSeek(PNGFILE *page, int32_t position);
-int pngDraw(PNGDRAW *pDraw);
 
 static const uint16_t* bgSource = nullptr;
 static int currentBgIndex = 0;
@@ -241,121 +220,80 @@ void DisplayManager::drawTextWithBgMode(const char* text, int x, int y, uint16_t
     spr.deleteSprite();
 }
 
-void* pngOpen(const char *filename, int32_t *size) {
-    ESP_LOGI(TAG, "[PNG] Opening: %s", filename);
-    pngFile = LittleFS.open(filename, FILE_READ);
-    if (!pngFile) {
-        ESP_LOGE(TAG, "[PNG] File open failed: %s", filename);
-        *size = 0;
-        return NULL;
-    }
-    *size = pngFile.size();
-    return &pngFile;
-}
-
-void pngClose(void *handle) {
-    (void)handle;
-    if (pngFile) {
-        pngFile.close();
-    }
-}
-
-int32_t pngRead(PNGFILE *page, uint8_t *buffer, int32_t length) {
-    (void)page;
-    if (!pngFile) return 0;
-    return pngFile.read(buffer, length);
-}
-
-int32_t pngSeek(PNGFILE *page, int32_t position) {
-    (void)page;
-    if (!pngFile) return 0;
-    return pngFile.seek(position);
-}
-
-int pngDraw(PNGDRAW *pDraw) {
-    if (!pngTft || !pngObj) return 0;
-    uint16_t lineBuffer[MAX_IMAGE_WIDTH];
-    pngObj->getLineAsRGB565(pDraw, lineBuffer, PNG_RGB565_LITTLE_ENDIAN, 0xFFFFFFFF);
-
-    if (pngIsBackground) {
-        int y = pngYpos + pDraw->y;
-        int w = pDraw->iWidth;
-        if (w > MAX_IMAGE_WIDTH) w = MAX_IMAGE_WIDTH;
-        pngTft->pushImage(pngXpos, y, w, 1, lineBuffer);
-    } else {
-        int y = pngYpos + pDraw->y;
-        const int maskBytes = (pDraw->iWidth + 7) >> 3;
-        uint8_t mask[MAX_IMAGE_WIDTH / 8];
-        pngObj->getAlphaMask(pDraw, mask, 128);
-        for (int x = 0; x < pDraw->iWidth; x++) {
-            uint8_t bit = mask[x >> 3] & (0x80 >> (x & 7));
-            if (bit) {
-                pngTft->drawPixel(pngXpos + x, y, lineBuffer[x]);
-            }
-        }
-        (void)maskBytes;
-    }
-    return 1;
-}
-
 void DisplayManager::drawWeatherIcon(int x, int y, const String& codeStr,
                                       const char* pathPrefix, const char* fallback) {
-    // 通用 PNG 图标绘制：路径前缀 + code + ".png"，失败时回退到 fallback（nullptr = 不回退）
-    // 现有默认参数兼容原 drawWeatherIcon 行为："/icon_" + code + ".png" → 回退 "/icon_100.png"
-    // 月相调用：pathPrefix="/moon_icon_", fallback=nullptr → 失败时空着即可
+    // 图标已预转成 RGB565 + 1bpp 掩码的 .bin（tools/icons_png_to_rgb565.py），
+    // 直接按行绘制，不再需要 45KB 的 PNG 解码器。
     if (codeStr.isEmpty()) {
         ESP_LOGI(TAG, "图标代码为空");
         return;
     }
 
-    String iconFile = String(pathPrefix) + codeStr + ".png";
+    String iconFile = String(pathPrefix) + codeStr + ".bin";
     ESP_LOGI(TAG, "图标代码: %s, 文件: %s", codeStr.c_str(), iconFile.c_str());
 
-    pngTft = &tft;
-    pngObj = &png;
-    pngXpos = x;
-    pngYpos = y;
-    pngIsBackground = false;
-
-    int16_t rc = png.open(iconFile.c_str(), pngOpen, pngClose, pngRead, pngSeek, pngDraw);
-    if (rc != PNG_SUCCESS) {
+    fs::File file = LittleFS.open(iconFile, FILE_READ);
+    if (!file) {
         if (fallback == nullptr) {
-            ESP_LOGE(TAG, "[PNG] %s 打开失败: %d, 无回退配置，跳过", iconFile.c_str(), rc);
+            ESP_LOGE(TAG, "%s 打开失败，无回退配置，跳过", iconFile.c_str());
             return;
         }
-        ESP_LOGW(TAG, "[PNG] %s 打开失败: %d, 尝试回退 %s", iconFile.c_str(), rc, fallback);
+        ESP_LOGW(TAG, "%s 打开失败，尝试回退 %s", iconFile.c_str(), fallback);
         iconFile = String(fallback);
-        rc = png.open(iconFile.c_str(), pngOpen, pngClose, pngRead, pngSeek, pngDraw);
-        if (rc != PNG_SUCCESS) {
-            ESP_LOGE(TAG, "[PNG] 回退 %s 也失败: %d", fallback, rc);
+        file = LittleFS.open(iconFile, FILE_READ);
+        if (!file) {
+            ESP_LOGE(TAG, "回退 %s 也失败", fallback);
             return;
         }
     }
 
-    tft.startWrite();
-    ESP_LOGI(TAG, "[PNG] Image specs: (%d x %d), %d bpp", png.getWidth(), png.getHeight(), png.getBpp());
+    uint8_t header[4];
+    if (file.read(header, sizeof(header)) != sizeof(header)) {
+        file.close();
+        return;
+    }
+    const int w = header[0] | (header[1] << 8);
+    const int h = header[2] | (header[3] << 8);
+    const int MAX_ICON = 64;
+    if (w <= 0 || h <= 0 || w > MAX_ICON || h > MAX_ICON) {
+        ESP_LOGE(TAG, "图标尺寸异常: %dx%d", w, h);
+        file.close();
+        return;
+    }
 
-    // 保护背景图：先把图标区域的当前背景图推上去（避免擦除背景图案）
-    if (bgSource != nullptr) {
-        tft.setSwapBytes(false);
-        static uint16_t lineBuf[SCREEN_WIDTH];
-        for (int row = 0; row < png.getHeight(); row++) {
-            int bgY = y + row;
-            if (bgY >= 0 && bgY < SCREEN_HEIGHT) {
-                int bgStartIndex = bgY * SCREEN_WIDTH + x;
-                for (int col = 0; col < png.getWidth() && x + col < SCREEN_WIDTH; col++) {
-                    uint16_t pixel = pgm_read_word(&bgSource[bgStartIndex + col]);
-                    lineBuf[col] = (pixel >> 8) | ((pixel & 0xFF) << 8);
-                }
-                tft.pushImage(x, bgY, png.getWidth(), 1, lineBuf);
+    const int rowBytes = w * 2 + ((w + 7) >> 3);
+    static uint8_t rowBuf[MAX_ICON * 2 + MAX_ICON / 8];
+    static uint16_t lineBuf[MAX_ICON];
+
+    tft.setSwapBytes(true);
+    tft.startWrite();
+    for (int row = 0; row < h; row++) {
+        if (file.read(rowBuf, rowBytes) != rowBytes) break;
+        const int dstY = y + row;
+        if (dstY < 0 || dstY >= SCREEN_HEIGHT) continue;
+
+        int c0 = 0;
+        int c1 = w;
+        if (x + c0 < 0) c0 = -x;
+        if (x + c1 > SCREEN_WIDTH) c1 = SCREEN_WIDTH - x;
+        if (c0 >= c1) continue;
+
+        for (int col = c0; col < c1; col++) {
+            const uint8_t* p = &rowBuf[col * 2];
+            const bool opaque = rowBuf[w * 2 + (col >> 3)] & (0x80 >> (col & 7));
+            if (opaque) {
+                lineBuf[col] = (uint16_t)(p[0] | (p[1] << 8));
+            } else if (bgSource != nullptr) {
+                lineBuf[col] = pgm_read_word(&bgSource[dstY * SCREEN_WIDTH + x + col]);
+            } else {
+                lineBuf[col] = 0x0000;
             }
         }
-        tft.setSwapBytes(true);
+        tft.pushImage(x + c0, dstY, c1 - c0, 1, &lineBuf[c0]);
     }
-
-    rc = png.decode(NULL, 0);
     tft.endWrite();
-    png.close();
+    tft.setSwapBytes(false);
+    file.close();
 }
 
 // ==================== GIF 动图 ====================
@@ -498,94 +436,6 @@ void DisplayManager::endGif() {
     if (s_gifFrame != nullptr) {
         free(s_gifFrame);
         s_gifFrame = nullptr;
-    }
-}
-
-bool DisplayManager::loadPNGWithBuffer(String filename) {
-    ESP_LOGI(TAG, "尝试内存缓冲加载: %s", filename.c_str());
-    
-    uint32_t freeHeap = ESP.getFreeHeap();
-    ESP_LOGI(TAG, "加载前可用内存: %d bytes", freeHeap);
-    
-    fs::File file = LittleFS.open(filename, "r");
-    if (!file) {
-        ESP_LOGE(TAG, "❌ 无法打开文件");
-        return false;
-    }
-    
-    size_t fileSize = file.size();
-    ESP_LOGI(TAG, "文件大小: %d bytes", fileSize);
-    
-    if (fileSize > 50000) {
-        ESP_LOGE(TAG, "❌ 文件太大: %d bytes (限制50KB)", fileSize);
-        file.close();
-        return false;
-    }
-    
-    if (freeHeap < fileSize + 20000) {
-        ESP_LOGE(TAG, "❌ 内存不足: 需要 %d, 可用 %d", fileSize + 20000, freeHeap);
-        file.close();
-        return false;
-    }
-    
-    uint8_t* fileBuffer = (uint8_t*)malloc(fileSize);
-    if (!fileBuffer) {
-        ESP_LOGE(TAG, "❌ 内存分配失败");
-        file.close();
-        return false;
-    }
-    
-    size_t bytesRead = file.read(fileBuffer, fileSize);
-    file.close();
-    
-    if (bytesRead != fileSize) {
-        ESP_LOGE(TAG, "❌ 读取不完整: %d/%d bytes", bytesRead, fileSize);
-        free(fileBuffer);
-        return false;
-    }
-    
-    ESP_LOGI(TAG, "✅ 文件读取成功: %d bytes", bytesRead);
-    
-    pngTft = &tft;
-    pngObj = &png;
-    pngXpos = 0;
-    pngYpos = 0;
-    pngIsBackground = true;
-    
-    int16_t rc = png.openRAM(fileBuffer, fileSize, pngDraw);
-    ESP_LOGI(TAG, "png.openRAM() result: %d", rc);
-    
-    if (rc == PNG_SUCCESS) {
-        int width = png.getWidth();
-        int height = png.getHeight();
-        int bpp = png.getBpp();
-        ESP_LOGI(TAG, "PNG: %dx%d, %d bpp", width, height, bpp);
-        
-        if (width > 320 || height > 170) {
-            ESP_LOGW(TAG, "⚠️ 图片尺寸异常: %dx%d", width, height);
-            png.close();
-            free(fileBuffer);
-            return false;
-        }
-        
-        tft.startWrite();
-        rc = png.decode(NULL, 0);
-        tft.endWrite();
-        png.close();
-        
-        free(fileBuffer);
-        
-        if (rc == PNG_SUCCESS) {
-            ESP_LOGI(TAG, "✅ 内存缓冲解码成功");
-            return true;
-        } else {
-            ESP_LOGE(TAG, "❌ 内存缓冲解码失败: %d", rc);
-            return false;
-        }
-    } else {
-        ESP_LOGE(TAG, "❌ PNG打开失败: %d", rc);
-        free(fileBuffer);
-        return false;
     }
 }
 

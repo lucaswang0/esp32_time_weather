@@ -384,6 +384,13 @@ void setup() {
 
 ### 2026-12-08
 
+- **优化**: 图标预转 RGB565，移除 PNGdec（省 45.9KB 静态 RAM）
+  - 新增 `tools/icons_png_to_rgb565.py`：把 `tools/icons_png/*.png` 转成 RGB565 + 1bpp 透明掩码的 `data/*.bin`
+  - `DisplayManager::drawWeatherIcon` 改为按行读取 .bin 并合成背景（支持越界裁剪），不再解码 PNG
+  - 移除 `PNGdec` 依赖、`PNG` 成员和未使用的 `loadPNGWithBuffer`
+  - 实测：静态 RAM 126,100 → 77,572 B；启动堆 69.8KB→119KB，最大连续块 51KB→98KB
+  - 更新图标流程：`python tools/icons_png_to_rgb565.py` → `pio run -t uploadfs`
+
 - **修复**: HTTPS `-32512 SSL - Memory allocation failed`（堆碎片导致最大连续块不足 33KB）
   - `WeatherManager` 四处请求在读完响应后立即 `https.end()`，让 mbedTLS 的 16KB in/out 缓冲先归还合并，再做 gzip/JSON 解析
   - `compressedData` 6144 → 4096（代码已限制响应 < 4096）
